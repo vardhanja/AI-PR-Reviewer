@@ -18,6 +18,13 @@ build/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.tox/
+
+# Coverage
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
 
 # Node.js
 node_modules/
@@ -53,6 +60,11 @@ charts/*.tgz
 *-secrets.yaml
 !**/*secret*.example.yaml
 !**/*secrets*.example.yaml
+
+# Local tooling (settings.json is shared config and SHOULD be committed;
+# use .claude/* not .claude/ so the negation below can take effect)
+.claude/*
+!.claude/settings.json
 
 # IDE
 .vscode/
