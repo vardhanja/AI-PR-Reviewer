@@ -37,3 +37,12 @@ output "ecr_learner_url" {
   description = "ECR repository URL for learner"
   value       = aws_ecr_repository.learner.repository_url
 }
+output "reports_bucket" {
+  description = "S3 bucket for generated review reports"
+  value       = aws_s3_bucket.reports.bucket
+}
+
+output "github_actions_role_arn" {
+  description = "Role ARN for the GitHub AWS_ROLE_ARN secret"
+  value       = aws_iam_role.github_actions.arn
+}

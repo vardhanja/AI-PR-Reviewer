@@ -58,10 +58,12 @@ module "eks" {
 
   access_entries = {
     github-actions = {
-      principal_arn = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/github-actions-ai-reviewer"
+      # Reference the resource (not a hand-built ARN string) so Terraform creates
+      # the role before the access entry; EKS rejects a principal that does not exist.
+      principal_arn = aws_iam_role.github_actions.arn
       policy_associations = {
         admin = {
-          policy_arn   = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+          policy_arn = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
           access_scope = {
             type = "cluster"
           }
@@ -91,11 +93,14 @@ module "eks" {
 
   eks_managed_node_groups = {
     default = {
-      instance_types = ["t3.medium"]
+      # This account is on the AWS Free plan, which only permits
+      # free-tier-eligible instance types. t3.medium is not one; t3.small is the
+      # cheapest eligible type with enough memory to run the workload.
+      instance_types = ["t3.small"]
 
       min_size     = 1
-      max_size     = 3
-      desired_size = 2
+      max_size     = 4
+      desired_size = 3
     }
   }
 
@@ -166,15 +171,15 @@ resource "aws_db_subnet_group" "main" {
 }
 
 resource "aws_db_instance" "postgres" {
-  identifier        = "${var.cluster_name}-postgres"
-  engine            = "postgres"
-  engine_version    = "15"
-  instance_class    = "db.t3.micro"
-  allocated_storage = 20
-  db_name           = "codereviewer"
-  username          = "dbadmin"
-  password          = var.db_password
-  multi_az          = false
+  identifier          = "${var.cluster_name}-postgres"
+  engine              = "postgres"
+  engine_version      = "15"
+  instance_class      = "db.t3.micro"
+  allocated_storage   = 20
+  db_name             = "codereviewer"
+  username            = "dbadmin"
+  password            = var.db_password
+  multi_az            = false
   publicly_accessible = false
   skip_final_snapshot = true
 
@@ -234,8 +239,8 @@ resource "aws_iam_policy" "lbc" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "elasticloadbalancing:*",
           "ec2:CreateSecurityGroup",
           "ec2:DeleteSecurityGroup",
@@ -270,8 +275,78 @@ resource "aws_iam_role_policy_attachment" "lbc" {
   role       = module.eks.eks_managed_node_groups["default"].iam_role_name
 }
 
+locals {
+  github_repo = "vardhanja/AI-PR-Reviewer"
+}
+
+resource "aws_iam_openid_connect_provider" "github" {
+  url            = "https://token.actions.githubusercontent.com"
+  client_id_list = ["sts.amazonaws.com"]
+  thumbprint_list = [
+    "6938fd4d98bab03faadb97b34396831e3780aea1",
+    "1c58a3a8518e8759bf075b76b750d4f2df264fcd",
+  ]
+
+  tags = {
+    Environment = var.environment
+  }
+}
+
+resource "aws_iam_role" "github_actions" {
+  name        = "github-actions-ai-reviewer"
+  description = "Assumed by GitHub Actions via OIDC to push images and deploy to EKS"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Principal = {
+          Federated = aws_iam_openid_connect_provider.github.arn
+        }
+        Action = "sts:AssumeRoleWithWebIdentity"
+        Condition = {
+          StringEquals = {
+            "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+          }
+          StringLike = {
+            "token.actions.githubusercontent.com:sub" = "repo:${local.github_repo}:*"
+          }
+        }
+      }
+    ]
+  })
+
+  tags = {
+    Environment = var.environment
+  }
+}
+
+resource "aws_iam_role_policy_attachment" "github_actions_ecr" {
+  role       = aws_iam_role.github_actions.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPowerUser"
+}
+
+resource "aws_iam_role_policy" "github_actions_eks" {
+  name = "eks-kubeconfig"
+  role = aws_iam_role.github_actions.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["eks:DescribeCluster", "eks:ListClusters"]
+        Resource = "*"
+      }
+    ]
+  })
+}
+
 resource "aws_s3_bucket" "reports" {
-  bucket = "ai-code-reviewer-reports"
+  # S3 bucket names are globally unique across all AWS accounts; suffix with the
+  # account id so the name cannot collide with another account's bucket.
+  bucket = "ai-code-reviewer-reports-${data.aws_caller_identity.current.account_id}"
 
   tags = {
     Environment = var.environment
