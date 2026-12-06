@@ -220,7 +220,7 @@ Non-secret values live in `infra/k8s/configmap.yaml`; secrets live in a `Secret`
 `infra/k8s/secret.yaml` is **gitignored**. Copy the template and fill it in:
 
 ```bash
-cp infra/k8s/secret.example.yaml infra/k8s/secret.yaml
+cp infra/k8s/examples/secret.example.yaml infra/k8s/secret.yaml
 ```
 
 Then apply it. For the multi-line PEM, `--from-file` avoids YAML escaping entirely:
@@ -256,10 +256,18 @@ CI can deploy.
 Pass `db_password` via `TF_VAR_db_password` or a gitignored `terraform.tfvars` — never inline
 in a committed file.
 
-### 2. Point config at the new endpoints
+### 2. Point config at your account and the new endpoints
 
-Take `rds_endpoint` and `redis_endpoint` from `terraform output` and update `DATABASE_URL` in
-your secret and `REDIS_URL` in `infra/k8s/configmap.yaml`.
+The manifests in `infra/k8s/` ship with placeholders instead of real identifiers, so nothing
+account-specific lives in git. Fill them in on your own machine — and don't commit the result:
+
+```bash
+export AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+grep -rl AWS_ACCOUNT_ID infra/k8s | xargs perl -pi -e "s/AWS_ACCOUNT_ID/$AWS_ACCOUNT_ID/g"
+```
+
+Then take `rds_endpoint` and `redis_endpoint` from `terraform output`, set `DATABASE_URL` in
+your secret, and replace `REDIS_ENDPOINT` in `infra/k8s/configmap.yaml`.
 
 ### 3. Deploy
 
