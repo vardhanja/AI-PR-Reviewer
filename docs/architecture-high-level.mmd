@@ -1,0 +1,63 @@
+---
+title: AI PR Reviewer — High-Level Architecture
+---
+flowchart TB
+
+%% ============ styles ============
+classDef ext    fill:#ffffff,stroke:#8a8a99,stroke-width:1.5px,color:#2b2b33
+classDef edge   fill:#cfe3fb,stroke:#5b8fd6,stroke-width:1.5px,color:#102a43
+classDef svc    fill:#d6f0dc,stroke:#4ca46a,stroke-width:1.5px,color:#103021
+classDef store  fill:#dceaf7,stroke:#7fa8d0,stroke-width:1.5px,color:#102a43
+classDef llm    fill:#fdeccd,stroke:#e0a844,stroke-width:1.5px,color:#452f06
+classDef ops    fill:#f4f4f6,stroke:#b4b4c0,stroke-width:1px,color:#2b2b33
+
+%% ============ ingress ============
+GH([GitHub pull request event]):::ext
+ALB[Edge Layer · ALB Ingress]:::edge
+GW[Gateway · 8000<br/>HMAC-SHA256 verification]:::edge
+WH[Webhook · 8001<br/>filter · dedupe · persist]:::svc
+Q[(Redis · ElastiCache<br/>Celery queues)]:::store
+
+GH --> ALB --> GW --> WH --> Q
+
+%% ============ review path ============
+OR[Orchestrator · 8002<br/>GitHub App auth · fetch diff]:::svc
+Q -->|queue: webhook| OR
+
+subgraph AGENTS ["LangGraph · parallel fan-out"]
+    A1[Static<br/>Analysis]:::svc
+    A2[Security]:::svc
+    A3[Style]:::svc
+    A4[Architecture]:::svc
+end
+
+MG[Merge + deduplicate]:::svc
+RV[Reviewer · 8003<br/>inline comments + summary]:::svc
+OUT([Review posted on the PR]):::ext
+
+OR --> A1 & A2 & A3 & A4
+A1 & A2 & A3 & A4 --> MG
+MG --> RV --> OUT
+
+LLM[gpt-4o-mini]:::llm
+AGENTS -.- LLM
+
+%% ============ learning loop ============
+LN[Learner · 8004<br/>promote merged findings]:::svc
+DB[(PostgreSQL · RDS<br/>pull_requests<br/>findings · patterns)]:::store
+
+Q -->|queue: learning<br/>on merge| LN
+MG --> DB
+LN --> DB
+DB -.->|top 10 patterns<br/>feed the Style agent| OR
+
+%% ============ side concerns, intentionally unconnected ============
+subgraph OBS ["Observability"]
+    M1[Prometheus + Grafana<br/>rate · p99 · 5xx]:::ops
+    M2[Langfuse<br/>LLM traces]:::ops
+end
+
+subgraph DEL ["Delivery and quality"]
+    C1[GitHub Actions · OIDC<br/>ECR to EKS, per service]:::ops
+    C2[Weekly ragas gate<br/>faithfulness &gt;= 0.7]:::ops
+end
