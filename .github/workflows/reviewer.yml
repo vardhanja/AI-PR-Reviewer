@@ -7,6 +7,9 @@ on:
   pull_request:
     branches: [main]
     paths: ["services/reviewer/**"]
+  # Allows building and pushing this service on demand from the Actions tab,
+  # without needing a commit that touches services/reviewer/.
+  workflow_dispatch:
 
 permissions:
   id-token: write
