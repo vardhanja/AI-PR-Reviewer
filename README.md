@@ -272,7 +272,7 @@ your secret, and replace `REDIS_ENDPOINT` in `infra/k8s/configmap.yaml`.
 ### 3. Deploy
 
 ```bash
-aws eks update-kubeconfig --name ai-code-reviewer --region ap-southeast-2
+aws eks update-kubeconfig --name ai-pr-reviewer --region ap-southeast-2
 
 kubectl apply -f infra/k8s/configmap.yaml
 kubectl apply -f infra/k8s/secret.yaml

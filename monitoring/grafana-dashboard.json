@@ -36,9 +36,9 @@
     }
   ],
   "id": null,
-  "uid": "ai-code-reviewer",
+  "uid": "ai-pr-reviewer",
   "title": "AI Code Reviewer",
-  "tags": ["ai-code-reviewer"],
+  "tags": ["ai-pr-reviewer"],
   "timezone": "browser",
   "schemaVersion": 38,
   "version": 1,

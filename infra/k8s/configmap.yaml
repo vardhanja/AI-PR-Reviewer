@@ -4,7 +4,7 @@ metadata:
   name: app-config
 data:
   LANGFUSE_HOST: "https://cloud.langfuse.com"
-  REDIS_URL: "redis://REDIS_ENDPOINT:6379/0"
+  REDIS_URL: "redis://ai-pr-reviewer-redis.h68wdk.0001.apse2.cache.amazonaws.com:6379/0"
   WEBHOOK_SERVICE_URL: "http://webhook:8001"
   ORCHESTRATOR_SERVICE_URL: "http://orchestrator:8002"
   REVIEWER_SERVICE_URL: "http://reviewer:8003"
